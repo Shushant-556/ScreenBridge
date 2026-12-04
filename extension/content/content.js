@@ -92,46 +92,17 @@
   }
 
   function showControlState(enabled) {
-    controlEnabled = enabled;
+  controlEnabled = enabled;
 
-    if (controlPanel) {
-      controlPanel.remove();
-      controlPanel = null;
-    }
-
-    const old = document.getElementById('__customscreen_control_state');
-    old?.remove();
-
-    if (!enabled) return;
-
-    const bar = document.createElement('div');
-    bar.id = '__customscreen_control_state';
-
-    Object.assign(bar.style, {
-      position: 'fixed',
-      left: '50%',
-      bottom: '16px',
-      transform: 'translateX(-50%)',
-      zIndex: '2147483647',
-      background: '#111827',
-      color: '#fff',
-      padding: '9px 13px',
-      borderRadius: '10px',
-      font: '12px system-ui',
-      boxShadow: '0 4px 20px #0005'
-    });
-
-    bar.innerHTML =
-      'Viewer control is enabled <button style="margin-left:10px;border:0;border-radius:6px;padding:5px 8px;cursor:pointer">Revoke</button>';
-
-    bar.querySelector('button').addEventListener('click', () =>
-      chrome.runtime.sendMessage({
-        type: 'HOST_REVOKE_CONTROL'
-      })
-    );
-
-    document.documentElement.appendChild(bar);
+  if (controlPanel) {
+    controlPanel.remove();
+    controlPanel = null;
   }
+
+  // Remove any existing control notification.
+  const old = document.getElementById('__customscreen_control_state');
+  old?.remove();
+}
 
   window.addEventListener('pointermove', (e) => {
     const now = performance.now();
