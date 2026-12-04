@@ -1,0 +1,9 @@
+{
+  "name": "customscreen-server",
+  "version": "1.0.0",
+  "private": true,
+  "description": "CustomScreen WebRTC signalling and viewer server",
+  "main": "src/server.js",
+  "scripts": {"start": "node src/server.js"},
+  "dependencies": {"express": "^4.21.2", "ws": "^8.18.0"}
+}

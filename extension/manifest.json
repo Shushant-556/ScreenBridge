@@ -1,0 +1,13 @@
+{
+  "manifest_version": 3,
+  "name": "CustomScreen — Host",
+  "version": "1.0.0",
+  "description": "Share a Chrome tab with a browser-only viewer and synchronized regular cursors.",
+  "permissions": ["activeTab", "tabCapture", "offscreen", "storage", "scripting", "debugger"],
+  "host_permissions": ["http://localhost:3000/*", "http://127.0.0.1:3000/*", "http://*/*", "https://*/*"],
+  "background": {"service_worker": "background/service-worker.js"},
+  "action": {"default_popup": "popup/popup.html", "default_title": "CustomScreen"},
+  "options_page": "popup/settings.html",
+  "content_scripts": [{"matches": ["http://*/*", "https://*/*"], "js": ["content/content.js"], "run_at": "document_idle", "all_frames": false}],
+  "web_accessible_resources": [{"resources": ["assets/arrow.svg"], "matches": ["http://*/*", "https://*/*"]}]
+}

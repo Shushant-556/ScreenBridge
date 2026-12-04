@@ -1,0 +1,123 @@
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta name="theme-color" content="#080d18">
+
+  <title>CustomScreen Viewer</title>
+
+  <link rel="stylesheet" href="style.css">
+</head>
+
+<body>
+
+  <header>
+    <div class="brand">
+      <span class="logo">C</span>
+
+      <div>
+        <strong>CustomScreen</strong>
+        <small>Private tab sharing</small>
+      </div>
+    </div>
+
+    <div id="connection" class="pill">
+      Connecting
+    </div>
+  </header>
+
+  <main>
+
+    <!-- Join screen -->
+    <section id="join" class="join card">
+
+      <div class="eyebrow">BROWSER VIEWER</div>
+
+      <h1>Join shared tab</h1>
+
+      <p>
+        Connecting to the host session.
+        You do not need to install an extension.
+      </p>
+
+      <div id="joinStatus" class="status">
+        Waiting for host…
+      </div>
+
+    </section>
+
+    <!-- Live sharing stage -->
+    <section id="stage" class="stage hidden">
+
+      <div class="stagebar">
+
+        <div>
+          <strong>Live shared tab</strong>
+          <span id="roomLabel">Private session</span>
+        </div>
+
+        <div class="actions">
+
+          <button
+            id="requestControl"
+            class="secondary"
+            type="button">
+            Request control
+          </button>
+
+          <button
+            id="revokeControl"
+            class="secondary hidden"
+            type="button">
+            Stop control
+          </button>
+
+        </div>
+
+      </div>
+
+      <!-- Video container -->
+      <div id="videoWrap" class="video-wrap">
+
+        <video
+          id="video"
+          autoplay
+          muted
+          playsinline>
+        </video>
+
+        <!-- Remote host cursor -->
+        <div
+          id="remoteHostCursor"
+          class="remote-cursor hidden">
+        </div>
+
+        <!-- Local viewer cursor -->
+        <div
+          id="localCursor"
+          class="local-cursor hidden">
+        </div>
+
+        <!-- Displayed until video arrives -->
+        <div id="emptyOverlay">
+          Waiting for video…
+        </div>
+
+      </div>
+
+      <p class="footnote">
+        Your mouse is shared as a standard arrow.
+        The host must approve remote interaction.
+      </p>
+
+    </section>
+
+  </main>
+
+  <script src="app.js"></script>
+
+</body>
+</html>
