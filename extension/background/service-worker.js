@@ -5,6 +5,34 @@ let debuggerAttached = false;
 
 const OFFSCREEN_URL = 'capture/offscreen.html';
 
+function generateRoomId() {
+  const bytes = new Uint8Array(16);
+  crypto.getRandomValues(bytes);
+
+  return Array.from(bytes, byte =>
+    byte.toString(16).padStart(2, '0')
+  ).join('');
+}
+
+async function getPersistentRoomId() {
+  const stored = await chrome.storage.local.get(['persistentRoomId']);
+
+  if (
+    typeof stored.persistentRoomId === 'string' &&
+    /^[a-f0-9]{32}$/i.test(stored.persistentRoomId)
+  ) {
+    return stored.persistentRoomId;
+  }
+
+  const roomId = generateRoomId();
+
+  await chrome.storage.local.set({
+    persistentRoomId: roomId
+  });
+
+  return roomId;
+}
+
 async function ensureOffscreen() {
   const contexts = await chrome.runtime.getContexts({
     contextTypes: ['OFFSCREEN_DOCUMENT'],
@@ -27,12 +55,12 @@ async function startSharing(tabId) {
   await chrome.storage.local.set({
     sharing: false,
     sharingState: 'starting',
-    lastError: '',
-    lastViewerUrl: ''
+    lastError: ''
   });
 
   try {
     const settings = await chrome.storage.local.get(['serverUrl']);
+    const roomId = await getPersistentRoomId();
 
     const serverUrl = (
       settings.serverUrl || 'http://localhost:3000'
@@ -58,7 +86,8 @@ async function startSharing(tabId) {
       type: 'START_HOST',
       streamId,
       tabId,
-      serverUrl
+      serverUrl,
+      roomId
     });
 
   } catch (error) {
@@ -100,8 +129,7 @@ async function stopSharing() {
 
   await chrome.storage.local.set({
     sharing: false,
-    sharingState: 'idle',
-    lastViewerUrl: ''
+    sharingState: 'idle'
   });
 }
 
@@ -190,10 +218,8 @@ async function handleRemoteInput(msg) {
   return { ok: true };
 }
 
-// Handle messages from popup, content scripts and offscreen document.
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 
-  // Forward remote cursor to the host tab.
   if (msg.type === 'OFFSCREEN_REMOTE_CURSOR') {
     if (activeTabId !== null) {
       chrome.tabs.sendMessage(activeTabId, {
@@ -209,7 +235,6 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     return false;
   }
 
-  // Offscreen status messages.
   if (msg.type === 'OFFSCREEN_ROOM_CREATED') {
     chrome.storage.local.set({
       lastViewerUrl: msg.viewerUrl || '',
@@ -272,7 +297,6 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     return false;
   }
 
-  // Handle normal extension commands.
   const handled = [
     'START_SHARING',
     'STOP_SHARING',
@@ -286,7 +310,6 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     return false;
   }
 
-  // Ignore messages explicitly addressed to the offscreen document.
   if (msg.target === 'offscreen') {
     return false;
   }
@@ -344,7 +367,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     const message =
       error?.message || 'Could not complete the requested action.';
 
-    console.error('CustomScreen background error:', error);
+    console.error('ScreenBridge background error:', error);
 
     if (msg.type === 'START_SHARING') {
       await chrome.storage.local.set({
@@ -363,14 +386,12 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   return true;
 });
 
-// Stop sharing if the host closes the shared tab.
 chrome.tabs.onRemoved.addListener(tabId => {
   if (tabId === activeTabId) {
     stopSharing().catch(console.error);
   }
 });
 
-// Track debugger detachment.
 chrome.debugger.onDetach.addListener(source => {
   if (source.tabId === activeTabId) {
     debuggerAttached = false;

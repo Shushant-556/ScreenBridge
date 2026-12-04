@@ -28,11 +28,8 @@ function sendSignal(obj) {
 
 function startHeartbeat() {
   stopHeartbeat();
-
-  // Send an immediate heartbeat.
   sendSignal({ type: 'heartbeat' });
 
-  // Continue sending one every five minutes.
   heartbeatTimer = setInterval(() => {
     sendSignal({ type: 'heartbeat' });
   }, 5 * 60 * 1000);
@@ -67,7 +64,6 @@ function failStartup(message) {
   if (startupFailed || roomCreated) return;
 
   startupFailed = true;
-
   stopHeartbeat();
 
   if (roomTimeout) {
@@ -75,8 +71,7 @@ function failStartup(message) {
     roomTimeout = null;
   }
 
-  console.error('CustomScreen startup error:', message);
-
+  console.error('ScreenBridge startup error:', message);
   notify('OFFSCREEN_ERROR', { error: message });
 
   try {
@@ -97,7 +92,12 @@ function failStartup(message) {
   channel = null;
 }
 
-async function startHost(streamId, targetTabId, configuredServerUrl) {
+async function startHost(
+  streamId,
+  targetTabId,
+  configuredServerUrl,
+  configuredRoomId
+) {
   if (stream || ws) {
     throw new Error('A sharing session is already running.');
   }
@@ -120,6 +120,13 @@ async function startHost(streamId, targetTabId, configuredServerUrl) {
 
     if (!streamId) {
       throw new Error('Tab capture stream ID is missing.');
+    }
+
+    if (
+      typeof configuredRoomId !== 'string' ||
+      !/^[a-f0-9]{32}$/i.test(configuredRoomId)
+    ) {
+      throw new Error('The saved permanent room ID is invalid. Restart the extension.');
     }
 
     stream = await navigator.mediaDevices.getUserMedia({
@@ -147,7 +154,11 @@ async function startHost(streamId, targetTabId, configuredServerUrl) {
     ws.onopen = () => {
       if (!startupFailed) {
         startHeartbeat();
-        sendSignal({ type: 'room:create' });
+
+        sendSignal({
+          type: 'room:create',
+          room: configuredRoomId
+        });
       }
     };
 
@@ -158,8 +169,10 @@ async function startHost(streamId, targetTabId, configuredServerUrl) {
         if (msg.type === 'room:created') {
           roomCreated = true;
 
-          clearTimeout(roomTimeout);
-          roomTimeout = null;
+          if (roomTimeout) {
+            clearTimeout(roomTimeout);
+            roomTimeout = null;
+          }
 
           currentRoom = msg.room;
 
@@ -296,7 +309,8 @@ chrome.runtime.onMessage.addListener(msg => {
     startHost(
       msg.streamId,
       msg.tabId,
-      msg.serverUrl
+      msg.serverUrl,
+      msg.roomId
     ).catch(error => {
       failStartup(error.message || 'Host startup failed.');
     });

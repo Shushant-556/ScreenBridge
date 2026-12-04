@@ -24,7 +24,7 @@ app.use((req, res, next) => {
   next();
 });
 
-// Serve the viewer application
+// Serve viewer application
 app.use(express.static(path.join(__dirname, '../../viewer')));
 
 // Health check
@@ -43,9 +43,14 @@ function send(ws, message) {
   }
 }
 
-// Generate a random room ID
+// Generate a secure room ID
 function newRoomId() {
   return crypto.randomBytes(16).toString('hex');
+}
+
+// Validate room ID
+function isValidRoomId(id) {
+  return typeof id === 'string' && /^[a-f0-9]{32}$/i.test(id);
 }
 
 // Safely parse incoming messages
@@ -77,15 +82,30 @@ wss.on('connection', (ws, req) => {
       });
     }
 
-    // Application-level heartbeat.
-    // Accept heartbeat messages even before joining a room.
+    // Application-level heartbeat
     if (msg.type === 'heartbeat') {
       return;
     }
 
-    // Host creates a new room
+    // Host creates or reuses its persistent room ID
     if (msg.type === 'room:create' && role === 'host' && !room) {
-      roomId = newRoomId();
+      const requestedRoomId = msg.room;
+
+      if (!isValidRoomId(requestedRoomId)) {
+        return send(ws, {
+          type: 'room:error',
+          message: 'Invalid room ID.'
+        });
+      }
+
+      if (rooms.has(requestedRoomId)) {
+        return send(ws, {
+          type: 'room:error',
+          message: 'This room is already active.'
+        });
+      }
+
+      roomId = requestedRoomId;
 
       room = {
         host: ws,
@@ -105,16 +125,25 @@ wss.on('connection', (ws, req) => {
 
     // Viewer joins an existing room
     if (msg.type === 'room:join' && role === 'viewer' && !room) {
-      const candidate = rooms.get(String(msg.room || roomId || ''));
+      const requestedRoomId = String(msg.room || roomId || '');
+
+      if (!isValidRoomId(requestedRoomId)) {
+        return send(ws, {
+          type: 'room:error',
+          message: 'Invalid room link.'
+        });
+      }
+
+      const candidate = rooms.get(requestedRoomId);
 
       if (!candidate || candidate.viewer) {
         return send(ws, {
           type: 'room:error',
-          message: 'Room unavailable. Ask the host for a fresh link.'
+          message: 'Room unavailable. Ask the host to start sharing.'
         });
       }
 
-      roomId = String(msg.room || roomId);
+      roomId = requestedRoomId;
       room = candidate;
       room.viewer = ws;
       joinedRole = 'viewer';
