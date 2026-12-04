@@ -10,6 +10,7 @@ let lastViewport = { width: 1, height: 1 };
 let startupFailed = false;
 let roomCreated = false;
 let roomTimeout = null;
+let heartbeatTimer = null;
 
 function signalUrl(role, room) {
   const u = new URL(serverUrl);
@@ -25,6 +26,25 @@ function sendSignal(obj) {
   }
 }
 
+function startHeartbeat() {
+  stopHeartbeat();
+
+  // Send an immediate heartbeat.
+  sendSignal({ type: 'heartbeat' });
+
+  // Continue sending one every five minutes.
+  heartbeatTimer = setInterval(() => {
+    sendSignal({ type: 'heartbeat' });
+  }, 5 * 60 * 1000);
+}
+
+function stopHeartbeat() {
+  if (heartbeatTimer) {
+    clearInterval(heartbeatTimer);
+    heartbeatTimer = null;
+  }
+}
+
 function sendData(obj) {
   if (channel?.readyState === 'open') {
     channel.send(JSON.stringify(obj));
@@ -34,6 +54,7 @@ function sendData(obj) {
 function notify(type, extra = {}) {
   try {
     const result = chrome.runtime.sendMessage({ type, ...extra });
+
     result?.catch?.(error => {
       console.warn('Runtime message failed:', error);
     });
@@ -46,6 +67,8 @@ function failStartup(message) {
   if (startupFailed || roomCreated) return;
 
   startupFailed = true;
+
+  stopHeartbeat();
 
   if (roomTimeout) {
     clearTimeout(roomTimeout);
@@ -123,6 +146,7 @@ async function startHost(streamId, targetTabId, configuredServerUrl) {
 
     ws.onopen = () => {
       if (!startupFailed) {
+        startHeartbeat();
         sendSignal({ type: 'room:create' });
       }
     };
@@ -177,6 +201,8 @@ async function startHost(streamId, targetTabId, configuredServerUrl) {
     };
 
     ws.onclose = () => {
+      stopHeartbeat();
+
       if (!roomCreated && !startupFailed) {
         failStartup(
           'Server connection closed before the sharing room was created.'
@@ -307,6 +333,8 @@ chrome.runtime.onMessage.addListener(msg => {
 });
 
 async function stopHost() {
+  stopHeartbeat();
+
   if (roomTimeout) {
     clearTimeout(roomTimeout);
     roomTimeout = null;

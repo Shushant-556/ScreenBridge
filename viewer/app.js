@@ -10,6 +10,7 @@ let dc = null;
 let controlGranted = false;
 let lastCursorAt = 0;
 let reconnecting = false;
+let heartbeatTimer = null;
 
 const video = $('video');
 
@@ -46,6 +47,29 @@ function hideVideoOverlay() {
 }
 
 // --------------------------------------------------
+// HEARTBEAT
+// --------------------------------------------------
+
+function startHeartbeat() {
+  stopHeartbeat();
+
+  // Send an immediate heartbeat.
+  signal({ type: 'heartbeat' });
+
+  // Continue every five minutes.
+  heartbeatTimer = setInterval(() => {
+    signal({ type: 'heartbeat' });
+  }, 5 * 60 * 1000);
+}
+
+function stopHeartbeat() {
+  if (heartbeatTimer) {
+    clearInterval(heartbeatTimer);
+    heartbeatTimer = null;
+  }
+}
+
+// --------------------------------------------------
 // SIGNALING
 // --------------------------------------------------
 
@@ -78,12 +102,14 @@ function connect() {
   const wsUrl =
     `${proto}//${location.host}/signal?role=viewer&room=${encodeURIComponent(room)}`;
 
-  console.log('[CustomScreen] Connecting to:', wsUrl);
+  console.log('[ScreenBridge] Connecting to:', wsUrl);
 
   ws = new WebSocket(wsUrl);
 
   ws.onopen = () => {
-    console.log('[CustomScreen] Signaling server connected.');
+    console.log('[ScreenBridge] Signaling server connected.');
+
+    startHeartbeat();
 
     signal({
       type: 'room:join',
@@ -97,11 +123,11 @@ function connect() {
     try {
       message = JSON.parse(event.data);
     } catch (error) {
-      console.error('[CustomScreen] Invalid signaling message:', error);
+      console.error('[ScreenBridge] Invalid signaling message:', error);
       return;
     }
 
-    console.log('[CustomScreen] Signal received:', message.type);
+    console.log('[ScreenBridge] Signal received:', message.type);
 
     try {
       if (message.type === 'room:joined') {
@@ -119,7 +145,7 @@ function connect() {
           try {
             await pc.addIceCandidate(message.candidate);
           } catch (error) {
-            console.warn('[CustomScreen] ICE candidate error:', error);
+            console.warn('[ScreenBridge] ICE candidate error:', error);
           }
         }
 
@@ -133,22 +159,24 @@ function connect() {
       } else if (message.type === 'room:error') {
         setStatus(message.message || 'Unable to join the room.');
 
-        console.error('[CustomScreen] Room error:', message.message);
+        console.error('[ScreenBridge] Room error:', message.message);
       }
 
     } catch (error) {
-      console.error('[CustomScreen] Signaling handler error:', error);
+      console.error('[ScreenBridge] Signaling handler error:', error);
       setStatus('Connection error: ' + error.message);
     }
   };
 
   ws.onerror = (error) => {
-    console.error('[CustomScreen] WebSocket error:', error);
+    console.error('[ScreenBridge] WebSocket error:', error);
     setStatus('Unable to connect to the sharing server.');
   };
 
   ws.onclose = () => {
-    console.log('[CustomScreen] Signaling connection closed.');
+    console.log('[ScreenBridge] Signaling connection closed.');
+
+    stopHeartbeat();
 
     if (!reconnecting) {
       setStatus('Connection closed.');
@@ -161,7 +189,7 @@ function connect() {
 // --------------------------------------------------
 
 async function handleOffer(description) {
-  console.log('[CustomScreen] Host offer received.');
+  console.log('[ScreenBridge] Host offer received.');
 
   cleanupPeer();
 
@@ -169,7 +197,7 @@ async function handleOffer(description) {
 
   await pc.setRemoteDescription(description);
 
-  console.log('[CustomScreen] Remote description applied.');
+  console.log('[ScreenBridge] Remote description applied.');
 
   const answer = await pc.createAnswer();
 
@@ -180,7 +208,7 @@ async function handleOffer(description) {
     description: pc.localDescription
   });
 
-  console.log('[CustomScreen] Answer sent to host.');
+  console.log('[ScreenBridge] Answer sent to host.');
 }
 
 // --------------------------------------------------
@@ -196,13 +224,13 @@ async function makePeer() {
     ]
   });
 
-  console.log('[CustomScreen] Peer connection created.');
+  console.log('[ScreenBridge] Peer connection created.');
 
   // Receive host video/audio tracks.
 
   pc.ontrack = async (event) => {
     console.log(
-      '[CustomScreen] Track received:',
+      '[ScreenBridge] Track received:',
       event.track.kind,
       event.track.readyState
     );
@@ -228,7 +256,7 @@ async function makePeer() {
     video.playsInline = true;
 
     event.track.onended = () => {
-      console.warn('[CustomScreen] Track ended:', event.track.kind);
+      console.warn('[ScreenBridge] Track ended:', event.track.kind);
 
       if (event.track.kind === 'video') {
         showVideoOverlay('Host video stream ended.');
@@ -239,7 +267,7 @@ async function makePeer() {
     if (event.track.kind === 'video') {
       video.onloadedmetadata = async () => {
         console.log(
-          '[CustomScreen] Video metadata loaded:',
+          '[ScreenBridge] Video metadata loaded:',
           video.videoWidth,
           'x',
           video.videoHeight
@@ -248,13 +276,13 @@ async function makePeer() {
         try {
           await video.play();
 
-          console.log('[CustomScreen] Video playback started.');
+          console.log('[ScreenBridge] Video playback started.');
 
           hideVideoOverlay();
           setStatus('Live video connected.', true);
 
         } catch (error) {
-          console.error('[CustomScreen] Video playback failed:', error);
+          console.error('[ScreenBridge] Video playback failed:', error);
 
           showVideoOverlay('Video received. Click to start playback.');
 
@@ -262,7 +290,6 @@ async function makePeer() {
         }
       };
 
-      // Handle cases where metadata was already loaded.
       if (video.readyState >= HTMLMediaElement.HAVE_METADATA) {
         try {
           await video.play();
@@ -271,7 +298,7 @@ async function makePeer() {
           setStatus('Live video connected.', true);
 
         } catch (error) {
-          console.error('[CustomScreen] Playback error:', error);
+          console.error('[ScreenBridge] Playback error:', error);
 
           showVideoOverlay('Click to start video playback.');
         }
@@ -284,25 +311,25 @@ async function makePeer() {
   pc.ondatachannel = (event) => {
     dc = event.channel;
 
-    console.log('[CustomScreen] Data channel received.');
+    console.log('[ScreenBridge] Data channel received.');
 
     dc.onopen = () => {
-      console.log('[CustomScreen] Data channel connected.');
+      console.log('[ScreenBridge] Data channel connected.');
     };
 
     dc.onclose = () => {
-      console.log('[CustomScreen] Data channel closed.');
+      console.log('[ScreenBridge] Data channel closed.');
     };
 
     dc.onerror = (error) => {
-      console.error('[CustomScreen] Data channel error:', error);
+      console.error('[ScreenBridge] Data channel error:', error);
     };
 
     dc.onmessage = (event) => {
       try {
         handleData(JSON.parse(event.data));
       } catch (error) {
-        console.error('[CustomScreen] Invalid data channel message:', error);
+        console.error('[ScreenBridge] Invalid data channel message:', error);
       }
     };
   };
@@ -322,12 +349,12 @@ async function makePeer() {
 
   pc.onconnectionstatechange = () => {
     console.log(
-      '[CustomScreen] Peer state:',
+      '[ScreenBridge] Peer state:',
       pc.connectionState
     );
 
     if (pc.connectionState === 'connected') {
-      console.log('[CustomScreen] WebRTC peer connected.');
+      console.log('[ScreenBridge] WebRTC peer connected.');
     }
 
     if (pc.connectionState === 'failed') {
@@ -344,20 +371,16 @@ async function makePeer() {
     }
   };
 
-  // ICE state.
-
   pc.oniceconnectionstatechange = () => {
     console.log(
-      '[CustomScreen] ICE state:',
+      '[ScreenBridge] ICE state:',
       pc.iceConnectionState
     );
   };
 
-  // Inspect incoming video statistics.
-
   pc.onicegatheringstatechange = () => {
     console.log(
-      '[CustomScreen] ICE gathering:',
+      '[ScreenBridge] ICE gathering:',
       pc.iceGatheringState
     );
   };
@@ -369,7 +392,7 @@ async function makePeer() {
 
 video.addEventListener('click', async () => {
   if (!video.srcObject) {
-    console.warn('[CustomScreen] No video stream available yet.');
+    console.warn('[ScreenBridge] No video stream available yet.');
     return;
   }
 
@@ -379,10 +402,10 @@ video.addEventListener('click', async () => {
     hideVideoOverlay();
     setStatus('Live video connected.', true);
 
-    console.log('[CustomScreen] Manual playback started.');
+    console.log('[ScreenBridge] Manual playback started.');
 
   } catch (error) {
-    console.error('[CustomScreen] Manual playback failed:', error);
+    console.error('[ScreenBridge] Manual playback failed:', error);
   }
 });
 
@@ -391,8 +414,6 @@ video.addEventListener('click', async () => {
 // --------------------------------------------------
 
 function handleData(message) {
-
-  // Host cursor synchronization.
 
   if (message.type === 'cursor') {
     const element = $('remoteHostCursor');
@@ -406,8 +427,6 @@ function handleData(message) {
       element.style.top = `${point.y}px`;
     }
   }
-
-  // Remote control approval.
 
   else if (message.type === 'control:result') {
     controlGranted = !!message.approved;
@@ -590,7 +609,7 @@ $('videoWrap').addEventListener('wheel', (event) => {
 
 $('requestControl').addEventListener('click', () => {
   if (!dc || dc.readyState !== 'open') {
-    console.warn('[CustomScreen] Data channel unavailable.');
+    console.warn('[ScreenBridge] Data channel unavailable.');
     return;
   }
 
